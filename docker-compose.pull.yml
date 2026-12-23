@@ -1,0 +1,47 @@
+# Standalone Pull-and-Run Docker Compose file
+# Copy this single file into ANY project — no source code or local build needed!
+# Usage:
+#   docker compose -f docker-compose.pull.yml --profile security pull
+#   docker compose -f docker-compose.pull.yml --profile security up -d trivy-ui
+
+services:
+  trivy-scan:
+    image: aquasec/trivy:latest
+    profiles: ["security"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - .:/workspace:ro
+      - trivy-cache:/root/.cache/
+      - trivy-reports:/reports
+
+  trivy-ui:
+    image: ${TRIVY_UI_IMAGE:-ghcr.io/johncamil168-sys/trivy-ui:latest}
+    container_name: trivy-ui
+    profiles: ["security"]
+    ports:
+      - "${TRIVY_UI_PORT:-8088}:8080"
+    environment:
+      - PORT=8080
+      - DATA_DIR=/data
+      - REPORTS_DIR=/reports
+      - WORKSPACE_DIR=/workspace
+      - DOCKER_SOCKET=/var/run/docker.sock
+      - TRIVY_CACHE_DIR=/root/.cache
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - .:/workspace:ro
+      - trivy-cache:/root/.cache/
+      - trivy-reports:/reports
+      - trivy-ui-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  trivy-cache:
+  trivy-reports:
+  trivy-ui-data:
