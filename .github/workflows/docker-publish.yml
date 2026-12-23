@@ -32,7 +32,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      security-events: write
 
     steps:
       - name: Checkout repository
@@ -82,15 +81,15 @@ jobs:
           echo "=== Frontend SPA HTML ==="
           curl -fsS http://127.0.0.1:18080/ | grep -q "Trivy Guard"
 
-      - name: Scan built image with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: 'trivy-ui:ci-test'
-          format: 'table'
-          exit-code: '0'
-          ignore-unfixed: true
-          vuln-type: 'os,library'
-          severity: 'CRITICAL,HIGH'
+      - name: Self-scan built image with aquasec/trivy
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            aquasec/trivy:latest image \
+            --ignore-unfixed \
+            --severity CRITICAL,HIGH \
+            --exit-code 0 \
+            trivy-ui:ci-test
 
   publish:
     name: Publish Multi-Arch Package to GHCR
@@ -100,8 +99,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-      id-token: write
-      attestations: write
 
     steps:
       - name: Checkout repository
@@ -135,7 +132,6 @@ jobs:
             type=raw,value=${{ github.event.inputs.custom_tag }},enable=${{ github.event_name == 'workflow_dispatch' && github.event.inputs.custom_tag != '' }}
 
       - name: Build and push multi-arch Docker image
-        id: build-and-push
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -148,10 +144,3 @@ jobs:
           provenance: mode=max
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      - name: Generate build provenance attestation
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          subject-digest: ${{ steps.build-and-push.outputs.digest }}
-          push-to-registry: true
